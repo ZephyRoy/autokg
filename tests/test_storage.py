@@ -1,4 +1,4 @@
-from autokg.models import EvidenceChunk, Paper
+from autokg.models import EvidenceChunk, Paper, RawExtraction
 from autokg.storage import DuckDBRepository
 
 
@@ -22,3 +22,42 @@ def test_repository_stores_papers_and_chunks(tmp_path):
     assert repo.count("papers") == 1
     assert repo.count("evidence_chunks") == 1
     assert repo.get_evidence_text("ev_1") == "Abstract text."
+
+
+def test_repository_stores_real_extraction_metadata(tmp_path):
+    repo = DuckDBRepository(tmp_path / "test.duckdb")
+    repo.initialize()
+    raw = RawExtraction(
+        raw_extraction_id="raw_1",
+        evidence_id="ev_1",
+        pmid="123",
+        model="claude-opus-4-7",
+        prompt_version="local-file",
+        raw_json="[]",
+        parse_status="parsed",
+        schema_status="valid",
+        provider="anthropic",
+        input_tokens=11,
+        output_tokens=3,
+        latency_ms=250,
+    )
+
+    repo.insert_raw_extractions([raw])
+    rows = repo.raw_extraction_rows()
+
+    assert rows[0]["provider"] == "anthropic"
+    assert rows[0]["input_tokens"] == 11
+    assert rows[0]["output_tokens"] == 3
+    assert rows[0]["latency_ms"] == 250
+
+
+def test_repository_exports_kg_csv_files(tmp_path):
+    repo = DuckDBRepository(tmp_path / "test.duckdb")
+    repo.initialize()
+    output_dir = tmp_path / "kg_exports"
+
+    paths = repo.export_kg_csv(output_dir)
+
+    assert sorted(path.name for path in paths) == ["edge_provenance.csv", "kg_edges.csv", "kg_nodes.csv"]
+    assert all(path.exists() for path in paths)
+    assert "node_id" in (output_dir / "kg_nodes.csv").read_text(encoding="utf-8")

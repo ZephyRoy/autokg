@@ -60,10 +60,23 @@ class DuckDBRepository:
                     raw_json TEXT,
                     parse_status TEXT,
                     schema_status TEXT,
+                    provider TEXT,
+                    input_tokens INTEGER,
+                    output_tokens INTEGER,
+                    latency_ms INTEGER,
+                    error_summary TEXT,
                     created_at TIMESTAMP
                 )
                 """
             )
+            for column_name, ddl in {
+                "provider": "TEXT",
+                "input_tokens": "INTEGER",
+                "output_tokens": "INTEGER",
+                "latency_ms": "INTEGER",
+                "error_summary": "TEXT",
+            }.items():
+                con.execute(f"ALTER TABLE raw_extractions ADD COLUMN IF NOT EXISTS {column_name} {ddl}")
             con.execute(
                 """
                 CREATE TABLE IF NOT EXISTS kg_nodes (
@@ -179,12 +192,23 @@ class DuckDBRepository:
                 e.raw_json,
                 e.parse_status,
                 e.schema_status,
+                e.provider,
+                e.input_tokens,
+                e.output_tokens,
+                e.latency_ms,
+                e.error_summary,
                 e.created_at,
             )
             for e in extractions
         ]
         with self.connect() as con:
-            con.executemany("INSERT OR REPLACE INTO raw_extractions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
+            con.executemany(
+                """
+                INSERT OR REPLACE INTO raw_extractions
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                rows,
+            )
 
     def upsert_nodes(self, nodes: Iterable[KGNode]) -> None:
         rows = [
@@ -243,3 +267,48 @@ class DuckDBRepository:
                 [evidence_id],
             ).fetchone()
         return str(row[0]) if row else None
+
+    def raw_extraction_rows(self) -> list[dict]:
+        with self.connect() as con:
+            columns = [column[0] for column in con.execute("DESCRIBE raw_extractions").fetchall()]
+            rows = con.execute("SELECT * FROM raw_extractions ORDER BY raw_extraction_id").fetchall()
+        return [dict(zip(columns, row, strict=False)) for row in rows]
+
+    def count_by_value(self, table: str, column: str) -> dict[str, int]:
+        allowed = {
+            "raw_extractions": {"parse_status", "schema_status", "provider", "model"},
+            "kg_edges": {"review_status", "predicate_label"},
+            "kg_nodes": {"category", "normalization_status"},
+        }
+        if table not in allowed or column not in allowed[table]:
+            raise ValueError(f"unsupported count: {table}.{column}")
+        with self.connect() as con:
+            rows = con.execute(
+                f"SELECT {column}, COUNT(*) FROM {table} GROUP BY {column} ORDER BY COUNT(*) DESC, {column}"
+            ).fetchall()
+        return {str(value): int(count) for value, count in rows if value is not None}
+
+    def raw_extraction_summary(self) -> dict[str, int | dict[str, int]]:
+        rows = self.raw_extraction_rows()
+        return {
+            "raw_extractions": len(rows),
+            "parse_status_counts": self.count_by_value("raw_extractions", "parse_status"),
+            "schema_status_counts": self.count_by_value("raw_extractions", "schema_status"),
+            "input_tokens": sum(int(row["input_tokens"] or 0) for row in rows),
+            "output_tokens": sum(int(row["output_tokens"] or 0) for row in rows),
+            "latency_ms": sum(int(row["latency_ms"] or 0) for row in rows),
+            "failed_extractions": sum(1 for row in rows if row.get("error_summary")),
+        }
+
+    def export_kg_csv(self, output_dir: Path) -> list[Path]:
+        output_dir.mkdir(parents=True, exist_ok=True)
+        table_to_file = {
+            "kg_nodes": output_dir / "kg_nodes.csv",
+            "kg_edges": output_dir / "kg_edges.csv",
+            "edge_provenance": output_dir / "edge_provenance.csv",
+        }
+        with self.connect() as con:
+            for table, path in table_to_file.items():
+                escaped = str(path).replace("'", "''")
+                con.execute(f"COPY (SELECT * FROM {table}) TO '{escaped}' (HEADER, DELIMITER ',')")
+        return list(table_to_file.values())

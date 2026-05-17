@@ -186,6 +186,11 @@ class RawExtraction(BaseModel):
     raw_json: str
     parse_status: str
     schema_status: str
+    provider: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    latency_ms: int | None = None
+    error_summary: str | None = None
     created_at: datetime = Field(default_factory=utc_now)
 
 

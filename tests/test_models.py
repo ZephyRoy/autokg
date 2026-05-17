@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from autokg.models import EvidenceChunk, ExtractedTriplet, Paper
+from autokg.models import EvidenceChunk, ExtractedTriplet, Paper, RawExtraction
 
 
 def valid_triplet_kwargs() -> dict[str, str]:
@@ -91,3 +91,26 @@ def test_non_gene_identifier_must_be_na():
 
     with pytest.raises(ValidationError):
         ExtractedTriplet(**kwargs)
+
+
+def test_raw_extraction_accepts_provider_metadata():
+    raw = RawExtraction(
+        raw_extraction_id="raw_1",
+        evidence_id="ev_1",
+        pmid="123",
+        model="claude-opus-4-7",
+        prompt_version="local-file",
+        raw_json="[]",
+        parse_status="not_parsed",
+        schema_status="not_validated",
+        provider="anthropic",
+        input_tokens=100,
+        output_tokens=20,
+        latency_ms=1234,
+        error_summary=None,
+    )
+
+    assert raw.provider == "anthropic"
+    assert raw.input_tokens == 100
+    assert raw.output_tokens == 20
+    assert raw.latency_ms == 1234
