@@ -1,4 +1,6 @@
-from autokg.pubmed import article_to_paper
+import pytest
+
+from autokg.pubmed import PubMedClient, article_to_paper, validate_pubmed_email
 
 
 def test_article_to_paper_extracts_metadata():
@@ -52,7 +54,9 @@ def test_article_to_paper_handles_missing_abstract():
     assert paper.abstract == ""
 
 
-from autokg.pubmed import PubMedClient, validate_pubmed_email
+def test_pubmed_client_rejects_negative_max_retries():
+    with pytest.raises(ValueError, match="max_retries"):
+        PubMedClient(email="researcher@example.org", max_retries=-1)
 
 
 def test_pubmed_client_sets_entrez_api_key(monkeypatch):

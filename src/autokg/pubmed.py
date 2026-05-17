@@ -88,6 +88,8 @@ class PubMedClient:
         sleep_seconds: float | None = None,
         max_retries: int = 2,
     ) -> None:
+        if max_retries < 0:
+            raise ValueError("max_retries must be non-negative")
         Entrez.email = email
         Entrez.tool = tool
         Entrez.api_key = api_key
