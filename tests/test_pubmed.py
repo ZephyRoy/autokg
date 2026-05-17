@@ -50,3 +50,22 @@ def test_article_to_paper_handles_missing_abstract():
     paper = article_to_paper(article, source_query="query")
 
     assert paper.abstract == ""
+
+
+from autokg.pubmed import PubMedClient, validate_pubmed_email
+
+
+def test_pubmed_client_sets_entrez_api_key(monkeypatch):
+    from autokg import pubmed
+
+    monkeypatch.setattr(pubmed.Entrez, "api_key", None, raising=False)
+
+    PubMedClient(email="researcher@example.org", tool="autokg", api_key="ncbi-secret", sleep_seconds=0)
+
+    assert pubmed.Entrez.email == "researcher@example.org"
+    assert pubmed.Entrez.tool == "autokg"
+    assert pubmed.Entrez.api_key == "ncbi-secret"
+
+
+def test_pubmed_module_exports_email_validator():
+    assert validate_pubmed_email("researcher@example.org") == "researcher@example.org"
