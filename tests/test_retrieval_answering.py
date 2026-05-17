@@ -1,4 +1,4 @@
-from autokg.answering import TemplateAnswerer
+from autokg.answering import TemplateAnswerer, format_answer_markdown
 from autokg.indexing import ChromaEvidenceIndex
 from autokg.models import EvidenceChunk, RetrievalHit
 from autokg.retrieval import GraphRAGRetriever
@@ -46,3 +46,30 @@ def test_retriever_combines_vector_hits_with_stored_evidence(tmp_path):
 
     assert hits[0].evidence_id == "ev_1"
     assert hits[0].pmid == "123"
+
+
+def test_format_answer_markdown_uses_stage_2_sections():
+    answerer = TemplateAnswerer()
+    answer = answerer.answer(
+        question="What is associated with diabetes?",
+        hits=[
+            RetrievalHit(
+                evidence_id="ev_1",
+                pmid="123",
+                text="Butyrate is associated with insulin sensitivity.",
+                score=0.8,
+                metadata={
+                    "review_status": "needs_review",
+                    "kg_predicates": ["is associated with"],
+                },
+            )
+        ],
+    )
+
+    markdown = format_answer_markdown(answer)
+
+    assert markdown.startswith("# Answer")
+    assert "## Direct answer" in markdown
+    assert "## Key extracted relationships" in markdown
+    assert "| PMID | Review status | Snippet |" in markdown
+    assert "needs_review" in markdown

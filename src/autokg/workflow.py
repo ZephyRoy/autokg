@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TypedDict
+from typing import Any, TypedDict
 
 from langgraph.graph import END, StateGraph
 from pydantic import BaseModel
@@ -28,7 +28,7 @@ class WorkflowInputs(BaseModel):
 
 class WorkflowResult(BaseModel):
     answer: Answer | None
-    audit_report: dict[str, int]
+    audit_report: dict[str, Any]
 
 
 class WorkflowState(TypedDict, total=False):
@@ -40,7 +40,7 @@ class WorkflowState(TypedDict, total=False):
     validated_triplets: list[ValidatedTriplet]
     review_decisions: list[ReviewDecision]
     answer: Answer
-    audit_report: dict[str, int]
+    audit_report: dict[str, Any]
 
 
 class GraphRAGWorkflow:

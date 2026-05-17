@@ -26,3 +26,49 @@ class TemplateAnswerer:
             evidence=hits,
             review_notes=review_notes,
         )
+
+
+def _escape_table_cell(value: str) -> str:
+    return value.replace("|", "\\|").replace("\n", " ")
+
+
+def format_answer_markdown(answer: Answer) -> str:
+    relationship_lines: list[str] = []
+    evidence_rows = ["| PMID | Review status | Snippet |", "| --- | --- | --- |"]
+    for hit in answer.evidence:
+        status = str(hit.metadata.get("review_status", "not_classified"))
+        predicates = hit.metadata.get("kg_predicates") or []
+        for predicate in predicates:
+            relationship_lines.append(f"- PMID {hit.pmid}: `{predicate}` ({status})")
+        evidence_rows.append(
+            "| "
+            + " | ".join(
+                [
+                    _escape_table_cell(hit.pmid),
+                    _escape_table_cell(status),
+                    _escape_table_cell(hit.text),
+                ]
+            )
+            + " |"
+        )
+    if not relationship_lines:
+        relationship_lines.append("- No extracted KG relationships were attached to the retrieved snippets.")
+    review_notes = answer.review_notes or ["No additional review notes."]
+    return "\n".join(
+        [
+            "# Answer",
+            "",
+            "## Direct answer",
+            answer.direct_answer,
+            "",
+            "## Key extracted relationships",
+            *relationship_lines,
+            "",
+            "## Evidence table",
+            *evidence_rows,
+            "",
+            "## Review notes and limitations",
+            *[f"- {note}" for note in review_notes],
+            "",
+        ]
+    )
