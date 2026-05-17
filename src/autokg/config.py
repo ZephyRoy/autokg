@@ -129,13 +129,15 @@ class Settings(BaseModel):
 
     def provider_readiness(self) -> dict[str, Any]:
         issues = self._provider_issues(allow_static=False)
+        normalized_api_key = _blank_to_none(self.llm_api_key)
+        normalized_base_url = _blank_to_none(self.llm_base_url)
         return {
             "provider": self.llm_provider,
             "model": self.llm_model,
             "ready": not issues,
             "issues": issues,
-            "api_key_set": bool(self.llm_api_key),
-            "base_url_set": bool(self.llm_base_url),
+            "api_key_set": normalized_api_key is not None,
+            "base_url_set": normalized_base_url is not None,
             "pubmed_email_set": bool(self.pubmed_email),
             "ncbi_api_key_set": bool(self.ncbi_api_key),
             "timeout_seconds": self.llm_timeout_seconds,
@@ -153,16 +155,19 @@ class Settings(BaseModel):
 
     def _provider_issues(self, *, allow_static: bool) -> list[str]:
         issues: list[str] = []
-        if not self.llm_model:
+        llm_model = _blank_to_none(self.llm_model)
+        llm_api_key = _blank_to_none(self.llm_api_key)
+        llm_base_url = _blank_to_none(self.llm_base_url)
+        if llm_model is None:
             issues.append("AUTOKG_LLM_MODEL is required")
-        if self.llm_provider == "anthropic" and not self.llm_api_key:
+        if self.llm_provider == "anthropic" and llm_api_key is None:
             issues.append("AUTOKG_LLM_API_KEY is required for anthropic")
         if self.llm_provider == "openai-compatible":
-            if not self.llm_base_url:
+            if llm_base_url is None:
                 issues.append("AUTOKG_LLM_BASE_URL is required for openai-compatible")
-            if not self.llm_api_key:
+            if llm_api_key is None:
                 issues.append("AUTOKG_LLM_API_KEY is required for openai-compatible")
-        if self.llm_provider == "ollama" and not self.llm_base_url:
+        if self.llm_provider == "ollama" and llm_base_url is None:
             issues.append("AUTOKG_LLM_BASE_URL is required for ollama")
         if self.llm_provider == "static" and not allow_static:
             issues.append("static provider is only for tests and deterministic demos")

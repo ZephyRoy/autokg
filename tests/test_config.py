@@ -81,6 +81,39 @@ def test_anthropic_requires_api_key_and_model(tmp_path):
         settings.validate_provider_ready()
 
 
+def test_anthropic_rejects_whitespace_only_model_and_reports_not_ready(tmp_path):
+    settings = Settings(
+        data_dir=tmp_path,
+        llm_provider="anthropic",
+        llm_model="   ",
+        llm_api_key="secret-api-key",
+    )
+
+    with pytest.raises(ValueError, match="AUTOKG_LLM_MODEL"):
+        settings.validate_provider_ready()
+
+    status = settings.provider_readiness()
+
+    assert status["ready"] is False
+
+
+def test_anthropic_rejects_whitespace_only_api_key(tmp_path):
+    settings = Settings(
+        data_dir=tmp_path,
+        llm_provider="anthropic",
+        llm_model="claude-opus-4-7",
+        llm_api_key="   ",
+    )
+
+    with pytest.raises(ValueError, match="AUTOKG_LLM_API_KEY"):
+        settings.validate_provider_ready()
+
+    status = settings.provider_readiness()
+
+    assert status["ready"] is False
+    assert status["api_key_set"] is False
+
+
 def test_openai_compatible_requires_base_url_api_key_and_model(tmp_path):
     settings = Settings(
         data_dir=tmp_path,
@@ -92,6 +125,24 @@ def test_openai_compatible_requires_base_url_api_key_and_model(tmp_path):
 
     with pytest.raises(ValueError, match="AUTOKG_LLM_BASE_URL"):
         settings.validate_provider_ready()
+
+
+def test_openai_compatible_rejects_whitespace_only_base_url(tmp_path):
+    settings = Settings(
+        data_dir=tmp_path,
+        llm_provider="openai-compatible",
+        llm_model="custom-model",
+        llm_api_key="secret-api-key",
+        llm_base_url="   ",
+    )
+
+    with pytest.raises(ValueError, match="AUTOKG_LLM_BASE_URL"):
+        settings.validate_provider_ready()
+
+    status = settings.provider_readiness()
+
+    assert status["ready"] is False
+    assert status["base_url_set"] is False
 
 
 def test_ollama_requires_base_url_and_model_without_api_key(tmp_path):
