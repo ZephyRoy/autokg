@@ -7,18 +7,118 @@ import typer
 from rich.console import Console
 
 from autokg import __version__
+from autokg.artifacts import build_run_manifest, export_run_artifacts, write_pubmed_artifacts, write_run_manifest
 from autokg.config import Settings
-from autokg.llm import StaticLLMClient
+from autokg.evidence import build_evidence_chunks
+from autokg.llm import StaticLLMClient, build_llm_client
 from autokg.pubmed import PubMedClient
 from autokg.workflow import GraphRAGWorkflow, WorkflowInputs
 
 app = typer.Typer(help="Local gut microbiome GraphRAG MVP")
 console = Console()
 
+DEFAULT_STAGE_2_QUERY = "gut microbiome obesity diabetes short-chain fatty acids insulin resistance"
+DEFAULT_STAGE_2_QUESTION = (
+    "What gut microbes, microbial metabolites, or microbiome-derived mechanisms are associated "
+    "with obesity, diabetes, or insulin resistance?"
+)
+
+
+def _pubmed_client(settings: Settings) -> PubMedClient:
+    return PubMedClient(
+        email=settings.pubmed_email,
+        tool=settings.pubmed_tool,
+        api_key=settings.ncbi_api_key,
+    )
+
+
+def _fetch_papers(settings: Settings, query: str, max_results: int) -> tuple[list[str], list]:
+    client = _pubmed_client(settings)
+    pmids = client.search(query, max_results=max_results)
+    papers = [paper for paper in client.fetch(pmids, source_query=query) if paper.abstract]
+    return pmids, papers
+
 
 @app.command()
 def version() -> None:
     console.print(f"autokg {__version__}")
+
+
+@app.command("providers")
+def providers() -> None:
+    settings = Settings.from_env()
+    console.print(json.dumps(settings.provider_readiness(), indent=2, sort_keys=True))
+
+
+@app.command("dry-run")
+def dry_run(
+    query: str = typer.Option(DEFAULT_STAGE_2_QUERY, "--query", help="PubMed search query."),
+    max_results: int = typer.Option(20, "--max-results", help="Maximum PubMed abstracts to fetch."),
+    data_dir: Path = typer.Option(Path("data/runs/dry-run"), "--data-dir", help="Dry-run scratch directory."),
+) -> None:
+    settings = Settings.from_env(data_dir=data_dir, max_pubmed_results=max_results)
+    settings.validate_pubmed_ready()
+    pmids, papers = _fetch_papers(settings, query, max_results)
+    chunks = [chunk for paper in papers for chunk in build_evidence_chunks(paper)]
+    console.print(f"pmids: {len(pmids)}")
+    console.print(f"papers: {len(papers)}")
+    console.print(f"evidence_chunks: {len(chunks)}")
+    console.print("llm_calls: 0")
+
+
+@app.command("run-real")
+def run_real(
+    query: str = typer.Option(DEFAULT_STAGE_2_QUERY, "--query", help="PubMed search query."),
+    question: str = typer.Option(DEFAULT_STAGE_2_QUESTION, "--question", help="Question to answer."),
+    max_results: int = typer.Option(20, "--max-results", help="Maximum PubMed abstracts to fetch."),
+    max_chunks: int | None = typer.Option(None, "--max-chunks", help="Maximum evidence chunks to extract."),
+    max_concurrency: int | None = typer.Option(
+        None,
+        "--max-concurrency",
+        help="Validated but sequential in Stage 2.",
+    ),
+    data_dir: Path = typer.Option(Path("data/runs/stage-2-real"), "--data-dir", help="Run output directory."),
+    save_raw_llm: bool = typer.Option(False, "--save-raw-llm", help="Write raw prompts and responses."),
+    allow_static_provider_for_tests: bool = typer.Option(
+        False,
+        "--allow-static-provider-for-tests",
+        help="Use only in tests.",
+    ),
+) -> None:
+    overrides = {"data_dir": data_dir, "max_pubmed_results": max_results}
+    if max_concurrency is not None:
+        overrides["max_concurrency"] = max_concurrency
+    if save_raw_llm:
+        overrides["save_raw_llm"] = True
+    settings = Settings.from_env(**overrides)
+    settings.validate_pubmed_ready()
+    settings.validate_provider_ready(allow_static=allow_static_provider_for_tests)
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+
+    pmids, papers = _fetch_papers(settings, query, max_results)
+    write_pubmed_artifacts(settings.data_dir, query=query, pmids=pmids, papers=papers)
+    manifest = build_run_manifest(settings=settings, query=query, question=question, max_results=max_results)
+    write_run_manifest(settings.data_dir, manifest)
+
+    llm = build_llm_client(settings)
+    workflow = GraphRAGWorkflow(
+        data_dir=settings.data_dir,
+        prompt_path=settings.prompt_path,
+        llm=llm,
+        save_raw_llm=settings.save_raw_llm,
+    )
+    result = workflow.run(
+        WorkflowInputs(
+            query=query,
+            question=question,
+            papers=papers,
+            max_chunks=max_chunks,
+        )
+    )
+    export_run_artifacts(settings.data_dir, repo=workflow.repo, answer=result.answer, audit=result.audit_report)
+    console.print(f"run_dir: {settings.data_dir}")
+    console.print(f"papers: {result.audit_report.get('papers', 0)}")
+    console.print(f"kg_edges: {result.audit_report.get('kg_edges', 0)}")
 
 
 @app.command()
@@ -35,7 +135,11 @@ def run(
     ),
 ) -> None:
     settings = Settings(data_dir=data_dir, pubmed_email=pubmed_email, max_pubmed_results=max_results)
-    client = PubMedClient(email=settings.pubmed_email, tool=settings.pubmed_tool)
+    client = PubMedClient(
+        email=settings.pubmed_email,
+        tool=settings.pubmed_tool,
+        api_key=settings.ncbi_api_key,
+    )
     pmids = client.search(query, max_results=max_results)
     papers = [paper for paper in client.fetch(pmids, source_query=query) if paper.abstract]
     if demo_response_json is None:
