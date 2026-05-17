@@ -1,0 +1,23 @@
+[
+  {
+    "source": "butyrate",
+    "source_identifier": "NA",
+    "source_type": "short-chain fatty acid",
+    "source_category": "Metabolite",
+    "source_extracted_definition": "NA",
+    "source_generated_definition": "Butyrate is a microbial short-chain fatty acid.",
+    "relationship": "is associated with",
+    "relationship_label": "[Association / Interaction / Binding]",
+    "target": "Crohn’s disease",
+    "target_identifier": "NA",
+    "target_type": "inflammatory bowel disease",
+    "target_category": "Disease",
+    "target_extracted_definition": "NA",
+    "target_generated_definition": "Crohn’s disease is a chronic inflammatory bowel disease.",
+    "species": "Homo sapiens",
+    "basis": "16S rRNA sequencing",
+    "experimental_context": "in vivo::human_cohort (Homo sapiens)",
+    "extracted_associated_biological_pathway_or_mechanism": "NA",
+    "generated_associated_biological_pathway_or_mechanism": "immune response"
+  }
+]
