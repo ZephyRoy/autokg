@@ -57,24 +57,38 @@ class Settings(BaseModel):
     prompt_path: Path = Field(default=Path("extraction_prompt.md"))
     pubmed_email: str | None = None
     pubmed_tool: str = "autokg"
-    ncbi_api_key: str | None = None
+    ncbi_api_key: str | None = Field(default=None, repr=False, exclude=True)
     extraction_model: str = "demo-extractor"
     answer_model: str = "template-answerer"
     max_pubmed_results: int = 20
     llm_provider: LLMProviderName = "static"
     llm_model: str = "demo-extractor"
-    llm_api_key: str | None = None
+    llm_api_key: str | None = Field(default=None, repr=False, exclude=True)
     llm_base_url: str | None = None
     llm_timeout_seconds: float = 60.0
     llm_max_retries: int = 2
     save_raw_llm: bool = False
     max_concurrency: int = 1
 
-    @field_validator("max_pubmed_results", "max_concurrency", "llm_max_retries")
+    @field_validator("max_pubmed_results")
     @classmethod
-    def _validate_non_negative_ints(cls, value: int) -> int:
+    def _validate_positive_max_pubmed_results(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("AUTOKG_MAX_PUBMED_RESULTS must be positive")
+        return value
+
+    @field_validator("max_concurrency")
+    @classmethod
+    def _validate_max_concurrency(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("AUTOKG_MAX_CONCURRENCY must be at least 1")
+        return value
+
+    @field_validator("llm_max_retries")
+    @classmethod
+    def _validate_non_negative_llm_max_retries(cls, value: int) -> int:
         if value < 0:
-            raise ValueError("integer settings must be non-negative")
+            raise ValueError("AUTOKG_LLM_MAX_RETRIES must be non-negative")
         return value
 
     @field_validator("llm_timeout_seconds")

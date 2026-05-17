@@ -44,6 +44,31 @@ def test_settings_from_env_reads_stage_2_values_without_leaking_secret(monkeypat
     assert "ncbi-secret" not in repr(status)
 
 
+def test_settings_repr_and_model_dump_hide_secret_values(tmp_path):
+    settings = Settings(
+        data_dir=tmp_path,
+        llm_api_key="secret-api-key",
+        ncbi_api_key="ncbi-secret",
+    )
+
+    assert "secret-api-key" not in repr(settings)
+    assert "ncbi-secret" not in repr(settings)
+    assert "secret-api-key" not in repr(settings.model_dump())
+    assert "ncbi-secret" not in repr(settings.model_dump())
+
+
+def test_settings_rejects_zero_max_concurrency(tmp_path):
+    with pytest.raises(ValueError, match="AUTOKG_MAX_CONCURRENCY|max_concurrency"):
+        Settings(data_dir=tmp_path, max_concurrency=0)
+
+
+def test_settings_from_env_rejects_zero_max_concurrency(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTOKG_MAX_CONCURRENCY", "0")
+
+    with pytest.raises(ValueError, match="AUTOKG_MAX_CONCURRENCY|max_concurrency"):
+        Settings.from_env(data_dir=tmp_path)
+
+
 def test_anthropic_requires_api_key_and_model(tmp_path):
     settings = Settings(
         data_dir=tmp_path,
