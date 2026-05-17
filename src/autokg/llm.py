@@ -148,9 +148,16 @@ def _usage_int(data: dict, key: str) -> int | None:
     return int(value) if isinstance(value, int | float) else None
 
 
+
+def _require_non_empty_text(value: Any, error_message: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise NonRetryableLLMError(error_message)
+    return value
+
+
 @dataclass
 class AnthropicLLMClient(_HTTPClientBase):
-    api_key: str = ""
+    api_key: str = field(default="", repr=False)
     base_url: str = "https://api.anthropic.com"
     provider: str = "anthropic"
 
@@ -168,11 +175,15 @@ class AnthropicLLMClient(_HTTPClientBase):
         }
 
     def _parse_response(self, response: dict) -> LLMResponse:
-        content = response.get("content") or []
-        text_parts = [part.get("text", "") for part in content if isinstance(part, dict)]
+        content = response.get("content")
+        if not isinstance(content, list):
+            raise NonRetryableLLMError("anthropic response did not contain text")
+
+        text_parts = [part.get("text") for part in content if isinstance(part, dict) and isinstance(part.get("text"), str)]
+        text = _require_non_empty_text("".join(text_parts), "anthropic response did not contain text")
         usage = response.get("usage") or {}
         return LLMResponse(
-            text="".join(text_parts),
+            text=text,
             provider=self.provider,
             model=self.model,
             input_tokens=_usage_int(usage, "input_tokens"),
@@ -184,7 +195,7 @@ class AnthropicLLMClient(_HTTPClientBase):
 @dataclass
 class OpenAICompatibleLLMClient(_HTTPClientBase):
     base_url: str = ""
-    api_key: str = ""
+    api_key: str = field(default="", repr=False)
     provider: str = "openai-compatible"
 
     def _url(self) -> str:
@@ -201,12 +212,19 @@ class OpenAICompatibleLLMClient(_HTTPClientBase):
         }
 
     def _parse_response(self, response: dict) -> LLMResponse:
-        choices = response.get("choices") or []
-        first = choices[0] if choices else {}
-        message = first.get("message") if isinstance(first, dict) else {}
+        choices = response.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+            raise NonRetryableLLMError("openai-compatible response did not contain text")
+
+        first = choices[0]
+        message = first.get("message")
+        if not isinstance(message, dict):
+            raise NonRetryableLLMError("openai-compatible response did not contain text")
+
+        text = _require_non_empty_text(message.get("content"), "openai-compatible response did not contain text")
         usage = response.get("usage") or {}
         return LLMResponse(
-            text=str((message or {}).get("content", "")),
+            text=text,
             provider=self.provider,
             model=self.model,
             input_tokens=_usage_int(usage, "prompt_tokens"),
@@ -230,8 +248,9 @@ class OllamaLLMClient(_HTTPClientBase):
         return {"model": self.model, "prompt": prompt, "stream": False}
 
     def _parse_response(self, response: dict) -> LLMResponse:
+        text = _require_non_empty_text(response.get("response"), "ollama response did not contain text")
         return LLMResponse(
-            text=str(response.get("response", "")),
+            text=text,
             provider=self.provider,
             model=self.model,
             input_tokens=_usage_int(response, "prompt_eval_count"),

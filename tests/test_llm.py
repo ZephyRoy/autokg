@@ -6,6 +6,7 @@ from autokg.config import Settings
 from autokg.llm import (
     AnthropicLLMClient,
     LLMProviderError,
+    NonRetryableLLMError,
     OllamaLLMClient,
     OpenAICompatibleLLMClient,
     StaticLLMClient,
@@ -136,3 +137,108 @@ def test_provider_errors_do_not_include_api_key():
         client.complete_with_metadata("prompt")
 
     assert "secret-api-key" not in str(exc_info.value)
+
+
+
+def test_anthropic_client_repr_redacts_api_key():
+    client = AnthropicLLMClient(
+        api_key="secret-api-key",
+        model="claude-opus-4-7",
+        timeout_seconds=1,
+        max_retries=0,
+    )
+
+    assert "secret-api-key" not in repr(client)
+
+
+
+def test_openai_compatible_client_repr_redacts_api_key():
+    client = OpenAICompatibleLLMClient(
+        base_url="https://llm.example/v1",
+        api_key="secret-api-key",
+        model="custom-model",
+        timeout_seconds=1,
+        max_retries=0,
+    )
+
+    assert "secret-api-key" not in repr(client)
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        {},
+        {"content": []},
+        {"content": [{"type": "text", "text": "   "}]},
+    ],
+)
+def test_anthropic_client_rejects_invalid_text_responses(response):
+    transport = FakeTransport(response=response)
+    client = AnthropicLLMClient(
+        api_key="secret-api-key",
+        model="claude-opus-4-7",
+        timeout_seconds=1,
+        max_retries=0,
+        transport=transport,
+    )
+
+    with pytest.raises(NonRetryableLLMError) as exc_info:
+        client.complete_with_metadata("prompt with secret-api-key")
+
+    assert str(exc_info.value) == "anthropic response did not contain text"
+    assert "secret-api-key" not in str(exc_info.value)
+    assert "prompt with secret-api-key" not in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        {},
+        {"choices": []},
+        {"choices": [{"message": {}}]},
+        {"choices": [{"message": {"content": "   "}}]},
+    ],
+)
+def test_openai_compatible_client_rejects_invalid_text_responses(response):
+    transport = FakeTransport(response=response)
+    client = OpenAICompatibleLLMClient(
+        base_url="https://llm.example/v1",
+        api_key="secret-api-key",
+        model="custom-model",
+        timeout_seconds=1,
+        max_retries=0,
+        transport=transport,
+    )
+
+    with pytest.raises(NonRetryableLLMError) as exc_info:
+        client.complete_with_metadata("prompt with secret-api-key")
+
+    assert str(exc_info.value) == "openai-compatible response did not contain text"
+    assert "secret-api-key" not in str(exc_info.value)
+    assert "prompt with secret-api-key" not in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        {},
+        {"response": ""},
+        {"response": "   "},
+    ],
+)
+def test_ollama_client_rejects_invalid_text_responses(response):
+    transport = FakeTransport(response=response)
+    client = OllamaLLMClient(
+        base_url="http://localhost:11434",
+        model="llama3.1",
+        timeout_seconds=1,
+        max_retries=0,
+        transport=transport,
+    )
+
+    with pytest.raises(NonRetryableLLMError) as exc_info:
+        client.complete_with_metadata("prompt with secret-api-key")
+
+    assert str(exc_info.value) == "ollama response did not contain text"
+    assert "secret-api-key" not in str(exc_info.value)
+    assert "prompt with secret-api-key" not in str(exc_info.value)
