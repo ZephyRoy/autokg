@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from autokg.config import Settings
@@ -10,13 +12,14 @@ from autokg.llm import (
     OllamaLLMClient,
     OpenAICompatibleLLMClient,
     StaticLLMClient,
+    UrllibJsonTransport,
     build_llm_client,
 )
 
 
 class FakeTransport:
-    def __init__(self, response: dict | None = None, error: Exception | None = None) -> None:
-        self.response = response or {}
+    def __init__(self, response: Any = None, error: Exception | None = None) -> None:
+        self.response = {} if response is None else response
         self.error = error
         self.calls: list[dict] = []
 
@@ -242,3 +245,60 @@ def test_ollama_client_rejects_invalid_text_responses(response):
     assert str(exc_info.value) == "ollama response did not contain text"
     assert "secret-api-key" not in str(exc_info.value)
     assert "prompt with secret-api-key" not in str(exc_info.value)
+
+
+
+def test_anthropic_client_rejects_non_dict_transport_response():
+    transport = FakeTransport(response=[])
+    client = AnthropicLLMClient(
+        api_key="secret-api-key",
+        model="claude-opus-4-7",
+        timeout_seconds=1,
+        max_retries=0,
+        transport=transport,
+    )
+
+    with pytest.raises(NonRetryableLLMError) as exc_info:
+        client.complete_with_metadata("prompt with secret-api-key")
+
+    assert str(exc_info.value) == "LLM provider returned invalid JSON object"
+    assert "secret-api-key" not in str(exc_info.value)
+    assert "prompt with secret-api-key" not in str(exc_info.value)
+
+
+class FakeHTTPResponse:
+    def __init__(self, body: bytes) -> None:
+        self.body = body
+
+    def read(self) -> bytes:
+        return self.body
+
+    def __enter__(self) -> FakeHTTPResponse:
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
+        return None
+
+
+
+def test_urllib_transport_rejects_invalid_json_success_response(monkeypatch):
+    transport = UrllibJsonTransport()
+
+    def fake_urlopen(_req: object, timeout: float) -> FakeHTTPResponse:
+        assert timeout == 1
+        return FakeHTTPResponse(b"not json")
+
+    monkeypatch.setattr("autokg.llm.request.urlopen", fake_urlopen)
+
+    with pytest.raises(NonRetryableLLMError) as exc_info:
+        transport.post_json(
+            "https://secret.example/v1/messages",
+            {"Authorization": "Bearer secret-api-key"},
+            {"prompt": "prompt with secret-api-key"},
+            timeout=1,
+        )
+
+    assert str(exc_info.value) == "LLM provider returned invalid JSON"
+    assert "secret-api-key" not in str(exc_info.value)
+    assert "prompt with secret-api-key" not in str(exc_info.value)
+    assert "secret.example" not in str(exc_info.value)

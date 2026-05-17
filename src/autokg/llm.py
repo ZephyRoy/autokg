@@ -48,7 +48,8 @@ class UrllibJsonTransport:
         )
         try:
             with request.urlopen(req, timeout=timeout) as response:
-                return json.loads(response.read().decode("utf-8"))
+                decoded = json.loads(response.read().decode("utf-8"))
+            return _require_json_object(decoded, "LLM provider returned invalid JSON object")
         except error.HTTPError as exc:
             status = exc.code
             message = f"LLM provider HTTP {status}"
@@ -59,6 +60,8 @@ class UrllibJsonTransport:
             raise RetryableLLMError("LLM provider connection failed") from exc
         except TimeoutError as exc:
             raise RetryableLLMError("LLM provider request timed out") from exc
+        except json.JSONDecodeError as exc:
+            raise NonRetryableLLMError("LLM provider returned invalid JSON") from exc
 
 
 class LLMClient(Protocol):
@@ -99,7 +102,10 @@ class _HTTPClientBase:
 
     def complete_with_metadata(self, prompt: str) -> LLMResponse:
         started = time.perf_counter()
-        response = self._post_with_retries(prompt)
+        response = _require_json_object(
+            self._post_with_retries(prompt),
+            "LLM provider returned invalid JSON object",
+        )
         parsed = self._parse_response(response)
         parsed.latency_ms = int((time.perf_counter() - started) * 1000)
         return parsed
@@ -146,6 +152,13 @@ def _join_url(base_url: str, suffix: str) -> str:
 def _usage_int(data: dict, key: str) -> int | None:
     value = data.get(key)
     return int(value) if isinstance(value, int | float) else None
+
+
+
+def _require_json_object(value: Any, error_message: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise NonRetryableLLMError(error_message)
+    return value
 
 
 
