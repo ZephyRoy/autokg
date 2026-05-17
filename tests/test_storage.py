@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from autokg.models import EvidenceChunk, Paper, RawExtraction
 from autokg.storage import DuckDBRepository
 
@@ -49,6 +51,52 @@ def test_repository_stores_real_extraction_metadata(tmp_path):
     assert rows[0]["input_tokens"] == 11
     assert rows[0]["output_tokens"] == 3
     assert rows[0]["latency_ms"] == 250
+
+
+def test_repository_migrates_legacy_raw_extractions_insert_order(tmp_path):
+    repo = DuckDBRepository(tmp_path / "legacy.duckdb")
+    with repo.connect() as con:
+        con.execute(
+            """
+            CREATE TABLE raw_extractions (
+                raw_extraction_id TEXT PRIMARY KEY,
+                evidence_id TEXT,
+                pmid TEXT,
+                model TEXT,
+                prompt_version TEXT,
+                raw_json TEXT,
+                parse_status TEXT,
+                schema_status TEXT,
+                created_at TIMESTAMP
+            )
+            """
+        )
+
+    repo.initialize()
+    raw = RawExtraction(
+        raw_extraction_id="raw_legacy",
+        evidence_id="ev_legacy",
+        pmid="456",
+        model="claude-opus-4-7",
+        prompt_version="local-file",
+        raw_json="[]",
+        parse_status="parsed",
+        schema_status="valid",
+        provider="anthropic",
+        input_tokens=11,
+        output_tokens=3,
+        latency_ms=250,
+    )
+
+    repo.insert_raw_extractions([raw])
+    rows = repo.raw_extraction_rows()
+
+    assert rows[0]["provider"] == "anthropic"
+    assert rows[0]["input_tokens"] == 11
+    assert rows[0]["output_tokens"] == 3
+    assert rows[0]["latency_ms"] == 250
+    assert isinstance(rows[0]["created_at"], datetime)
+    assert rows[0]["created_at"].date() == raw.created_at.date()
 
 
 def test_repository_exports_kg_csv_files(tmp_path):

@@ -204,8 +204,22 @@ class DuckDBRepository:
         with self.connect() as con:
             con.executemany(
                 """
-                INSERT OR REPLACE INTO raw_extractions
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT OR REPLACE INTO raw_extractions (
+                    raw_extraction_id,
+                    evidence_id,
+                    pmid,
+                    model,
+                    prompt_version,
+                    raw_json,
+                    parse_status,
+                    schema_status,
+                    provider,
+                    input_tokens,
+                    output_tokens,
+                    latency_ms,
+                    error_summary,
+                    created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 rows,
             )
