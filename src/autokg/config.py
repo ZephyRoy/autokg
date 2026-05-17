@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
 LLMProviderName = Literal["anthropic", "openai-compatible", "ollama", "static"]
+_EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 _PLACEHOLDER_EMAILS = {
     "you@example.org",
     "your-email@example.com",
@@ -45,7 +47,7 @@ def validate_pubmed_email(value: str | None) -> str:
     lowered = email.casefold()
     if lowered in _PLACEHOLDER_EMAILS or "example" in lowered.split("@")[0]:
         raise ValueError("AUTOKG_PUBMED_EMAIL must be a non-placeholder contact email")
-    if "@" not in email or email.startswith("@") or email.endswith("@"):
+    if not _EMAIL_PATTERN.fullmatch(email):
         raise ValueError("AUTOKG_PUBMED_EMAIL must look like an email address")
     return email
 

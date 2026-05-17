@@ -93,7 +93,19 @@ def test_static_provider_is_not_ready_for_real_runs_by_default(tmp_path):
 
 
 def test_pubmed_email_rejects_placeholder_values():
-    for value in [None, "", "you@example.org", "your-email@example.com", "test@example.com"]:
+    for value in [
+        None,
+        "",
+        "you@example.org",
+        "your-email@example.com",
+        "your.email@example.com",
+        "test@example.com",
+        "example@example.com",
+        "example-user@real.org",
+        "local@@domain.com",
+        "local@domain",
+        "local domain@example.com",
+    ]:
         with pytest.raises(ValueError):
             validate_pubmed_email(value)
 
