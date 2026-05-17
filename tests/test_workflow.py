@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from autokg.llm import StaticLLMClient
+from autokg.llm import LLMProviderError, StaticLLMClient
 from autokg.models import Paper
 from autokg.workflow import GraphRAGWorkflow, WorkflowInputs
 
@@ -56,4 +56,77 @@ def test_workflow_ingests_extracts_indexes_and_answers(tmp_path):
     assert result.answer is not None
     assert "PMID 123" in result.answer.direct_answer
     assert result.audit_report["papers"] == 1
+    assert result.audit_report["kg_edges"] == 1
+
+
+class CountingLLMClient(StaticLLMClient):
+    def __init__(self, response: str, model: str = "counting") -> None:
+        super().__init__(response=response, model=model)
+
+
+class FailsAfterFirstLLMClient:
+    model = "partial-failure-model"
+
+    def __init__(self, response: str) -> None:
+        self.response = response
+        self.calls = 0
+
+    def complete(self, prompt: str) -> str:
+        self.calls += 1
+        if self.calls == 1:
+            return self.response
+        raise LLMProviderError("provider unavailable")
+
+
+def test_workflow_max_chunks_limits_extraction_calls(tmp_path):
+    paper = Paper(
+        pmid="123",
+        title="Two sentences",
+        abstract="Butyrate is associated with Crohn’s disease. Lactobacillus abundance increased.",
+        source_query="query",
+    )
+    llm = CountingLLMClient(json.dumps(valid_payload()))
+    workflow = GraphRAGWorkflow(tmp_path, Path("extraction_prompt.md"), llm=llm)
+
+    result = workflow.run(
+        WorkflowInputs(
+            query="query",
+            question="What is associated?",
+            papers=[paper],
+            max_chunks=1,
+        )
+    )
+
+    assert len(llm.prompts) == 1
+    assert result.audit_report["evidence_chunks"] == 1
+
+
+def test_workflow_dry_run_does_not_call_llm(tmp_path):
+    paper = Paper(pmid="123", title="Title", abstract="Butyrate is associated.", source_query="query")
+    llm = CountingLLMClient(json.dumps(valid_payload()))
+    workflow = GraphRAGWorkflow(tmp_path, Path("extraction_prompt.md"), llm=llm)
+
+    result = workflow.run(
+        WorkflowInputs(query="query", question="Question?", papers=[paper], dry_run=True)
+    )
+
+    assert llm.prompts == []
+    assert result.audit_report["evidence_chunks"] == 1
+    assert result.audit_report["raw_extractions"] == 0
+
+
+def test_workflow_records_failed_chunk_and_continues(tmp_path):
+    paper = Paper(
+        pmid="123",
+        title="Two sentences",
+        abstract="Butyrate is associated with Crohn’s disease. Lactobacillus abundance increased.",
+        source_query="query",
+    )
+    llm = FailsAfterFirstLLMClient(json.dumps(valid_payload()))
+    workflow = GraphRAGWorkflow(tmp_path, Path("extraction_prompt.md"), llm=llm)
+
+    result = workflow.run(WorkflowInputs(query="query", question="Question?", papers=[paper]))
+
+    assert result.audit_report["raw_extractions"] == 2
+    assert result.audit_report["parse_status_counts"]["llm_failed"] == 1
     assert result.audit_report["kg_edges"] == 1
