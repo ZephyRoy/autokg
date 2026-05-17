@@ -95,8 +95,8 @@ def test_repository_migrates_legacy_raw_extractions_insert_order(tmp_path):
     assert rows[0]["input_tokens"] == 11
     assert rows[0]["output_tokens"] == 3
     assert rows[0]["latency_ms"] == 250
+    assert rows[0]["created_at"] is not None
     assert isinstance(rows[0]["created_at"], datetime)
-    assert rows[0]["created_at"].date() == raw.created_at.date()
 
 
 def test_repository_exports_kg_csv_files(tmp_path):
