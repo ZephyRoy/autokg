@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import TypedDict
 
 from langgraph.graph import END, StateGraph
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from autokg.answering import TemplateAnswerer
 from autokg.artifacts import write_raw_llm_call
@@ -27,6 +27,13 @@ class WorkflowInputs(BaseModel):
     papers: list[Paper]
     dry_run: bool = False
     max_chunks: int | None = None
+
+    @field_validator("max_chunks")
+    @classmethod
+    def _validate_max_chunks(cls, value: int | None) -> int | None:
+        if value is not None and value < 0:
+            raise ValueError("max_chunks must be non-negative")
+        return value
 
 
 class WorkflowResult(BaseModel):
@@ -111,7 +118,8 @@ class GraphRAGWorkflow:
         max_chunks = state.get("max_chunks")
         if max_chunks is not None:
             chunks = chunks[:max_chunks]
-        self.repo.upsert_evidence_chunks(chunks)
+        if chunks:
+            self.repo.upsert_evidence_chunks(chunks)
         return {"evidence_chunks": chunks}
 
     def _extract_triples(self, state: WorkflowState) -> WorkflowState:

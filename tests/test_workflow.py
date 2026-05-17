@@ -1,6 +1,9 @@
 import json
 from pathlib import Path
 
+import pytest
+from pydantic import ValidationError
+
 from autokg.llm import LLMProviderError, StaticLLMClient
 from autokg.models import Paper
 from autokg.workflow import GraphRAGWorkflow, WorkflowInputs
@@ -113,6 +116,31 @@ def test_workflow_dry_run_does_not_call_llm(tmp_path):
     assert llm.prompts == []
     assert result.audit_report["evidence_chunks"] == 1
     assert result.audit_report["raw_extractions"] == 0
+
+
+def test_workflow_dry_run_with_zero_max_chunks_skips_llm_and_reports_zero_chunks(tmp_path):
+    paper = Paper(pmid="123", title="Title", abstract="Butyrate is associated.", source_query="query")
+    llm = CountingLLMClient(json.dumps(valid_payload()))
+    workflow = GraphRAGWorkflow(tmp_path, Path("extraction_prompt.md"), llm=llm)
+
+    result = workflow.run(
+        WorkflowInputs(
+            query="query",
+            question="Question?",
+            papers=[paper],
+            dry_run=True,
+            max_chunks=0,
+        )
+    )
+
+    assert llm.prompts == []
+    assert result.audit_report["evidence_chunks"] == 0
+    assert result.audit_report["raw_extractions"] == 0
+
+
+def test_workflow_inputs_reject_negative_max_chunks():
+    with pytest.raises(ValidationError, match="max_chunks"):
+        WorkflowInputs(query="query", question="Question?", papers=[], max_chunks=-1)
 
 
 def test_workflow_records_failed_chunk_and_continues(tmp_path):
