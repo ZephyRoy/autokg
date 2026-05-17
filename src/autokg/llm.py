@@ -60,7 +60,7 @@ class UrllibJsonTransport:
             raise RetryableLLMError("LLM provider connection failed") from exc
         except TimeoutError as exc:
             raise RetryableLLMError("LLM provider request timed out") from exc
-        except json.JSONDecodeError as exc:
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
             raise NonRetryableLLMError("LLM provider returned invalid JSON") from exc
 
 
@@ -149,7 +149,9 @@ def _join_url(base_url: str, suffix: str) -> str:
     return f"{base_url.rstrip('/')}/{suffix.lstrip('/')}"
 
 
-def _usage_int(data: dict, key: str) -> int | None:
+def _usage_int(data: Any, key: str) -> int | None:
+    if not isinstance(data, dict):
+        return None
     value = data.get(key)
     return int(value) if isinstance(value, int | float) else None
 

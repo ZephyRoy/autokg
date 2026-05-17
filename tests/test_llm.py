@@ -68,6 +68,29 @@ def test_anthropic_client_parses_messages_response():
     assert transport.calls[0]["payload"]["messages"][0]["content"] == "prompt"
 
 
+
+def test_anthropic_client_ignores_malformed_usage_payload():
+    transport = FakeTransport(
+        {
+            "content": [{"type": "text", "text": "[]"}],
+            "usage": "malformed",
+        }
+    )
+    client = AnthropicLLMClient(
+        api_key="secret-api-key",
+        model="claude-opus-4-7",
+        timeout_seconds=12.5,
+        max_retries=0,
+        transport=transport,
+    )
+
+    response = client.complete_with_metadata("prompt")
+
+    assert response.text == "[]"
+    assert response.input_tokens is None
+    assert response.output_tokens is None
+
+
 def test_openai_compatible_client_uses_custom_base_url():
     transport = FakeTransport(
         {
@@ -91,6 +114,30 @@ def test_openai_compatible_client_uses_custom_base_url():
     assert response.output_tokens == 2
     assert transport.calls[0]["url"] == "https://llm.example/v1/chat/completions"
     assert transport.calls[0]["headers"]["Authorization"] == "Bearer secret-api-key"
+
+
+
+def test_openai_compatible_client_ignores_malformed_usage_payload():
+    transport = FakeTransport(
+        {
+            "choices": [{"message": {"content": "[]"}}],
+            "usage": "malformed",
+        }
+    )
+    client = OpenAICompatibleLLMClient(
+        base_url="https://llm.example/v1",
+        api_key="secret-api-key",
+        model="custom-model",
+        timeout_seconds=10,
+        max_retries=0,
+        transport=transport,
+    )
+
+    response = client.complete_with_metadata("prompt")
+
+    assert response.text == "[]"
+    assert response.input_tokens is None
+    assert response.output_tokens is None
 
 
 def test_ollama_client_does_not_require_authorization_header():
@@ -302,3 +349,28 @@ def test_urllib_transport_rejects_invalid_json_success_response(monkeypatch):
     assert "secret-api-key" not in str(exc_info.value)
     assert "prompt with secret-api-key" not in str(exc_info.value)
     assert "secret.example" not in str(exc_info.value)
+
+
+
+def test_urllib_transport_rejects_invalid_utf8_success_response(monkeypatch):
+    transport = UrllibJsonTransport()
+
+    def fake_urlopen(_req: object, timeout: float) -> FakeHTTPResponse:
+        assert timeout == 1
+        return FakeHTTPResponse(b"\x80not-utf8")
+
+    monkeypatch.setattr("autokg.llm.request.urlopen", fake_urlopen)
+
+    with pytest.raises(NonRetryableLLMError) as exc_info:
+        transport.post_json(
+            "https://secret.example/v1/messages",
+            {"Authorization": "Bearer secret-api-key"},
+            {"prompt": "prompt with secret-api-key"},
+            timeout=1,
+        )
+
+    assert str(exc_info.value) == "LLM provider returned invalid JSON"
+    assert "secret-api-key" not in str(exc_info.value)
+    assert "prompt with secret-api-key" not in str(exc_info.value)
+    assert "secret.example" not in str(exc_info.value)
+    assert "not-utf8" not in str(exc_info.value)
