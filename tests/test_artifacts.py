@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from autokg.answering import TemplateAnswerer
 from autokg.artifacts import (
     build_run_manifest,
@@ -103,3 +105,35 @@ def test_write_raw_llm_call_writes_prompt_and_response(tmp_path):
     response_json = json.loads((tmp_path / "ev_1.response.json").read_text(encoding="utf-8"))
     assert response_json["text"] == "[]"
     assert response_json["provider"] == "static"
+
+
+def _make_raw(evidence_id: str) -> RawExtraction:
+    return RawExtraction(
+        raw_extraction_id="raw_x",
+        evidence_id=evidence_id,
+        pmid="123",
+        model="fake",
+        prompt_version="local-file",
+        raw_json="[]",
+        parse_status="not_parsed",
+        schema_status="not_validated",
+    )
+
+
+@pytest.mark.parametrize(
+    "bad_id",
+    [
+        "../escape",
+        "dir/escape",
+        "with\\backslash",
+        "nul\x00char",
+    ],
+)
+def test_write_raw_llm_call_rejects_unsafe_evidence_id(tmp_path, bad_id):
+    with pytest.raises(ValueError, match="invalid evidence_id for filename"):
+        write_raw_llm_call(
+            tmp_path,
+            raw=_make_raw(bad_id),
+            prompt="p",
+            response=LLMResponse(text="[]", provider="static", model="fake"),
+        )

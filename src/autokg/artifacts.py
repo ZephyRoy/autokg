@@ -17,12 +17,6 @@ def _write_json(path: Path, payload: dict[str, Any]) -> Path:
     return path
 
 
-def _model_dict(model: Any) -> dict[str, Any]:
-    if hasattr(model, "model_dump"):
-        return model.model_dump(mode="json")
-    return dict(model)
-
-
 def build_run_manifest(
     *,
     settings: Settings,
@@ -75,6 +69,18 @@ def write_extraction_summary(run_dir: Path, repo: DuckDBRepository) -> Path:
     return _write_json(run_dir / "extraction" / "extraction_summary.json", repo.raw_extraction_summary())
 
 
+def _validate_evidence_id_for_filename(evidence_id: str) -> None:
+    """Raise ValueError if evidence_id contains characters that could escape raw_dir."""
+    if (
+        "/" in evidence_id
+        or "\\" in evidence_id
+        or ".." in evidence_id
+        or "\x00" in evidence_id
+        or Path(evidence_id).name != evidence_id
+    ):
+        raise ValueError("invalid evidence_id for filename")
+
+
 def write_raw_llm_call(
     raw_dir: Path,
     *,
@@ -82,6 +88,7 @@ def write_raw_llm_call(
     prompt: str,
     response: LLMResponse | None,
 ) -> dict[str, Path]:
+    _validate_evidence_id_for_filename(raw.evidence_id)
     raw_dir.mkdir(parents=True, exist_ok=True)
     prompt_path = raw_dir / f"{raw.evidence_id}.prompt.txt"
     response_path = raw_dir / f"{raw.evidence_id}.response.json"
