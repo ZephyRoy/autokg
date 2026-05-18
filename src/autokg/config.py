@@ -54,7 +54,7 @@ def validate_pubmed_email(value: str | None) -> str:
 
 class Settings(BaseModel):
     data_dir: Path = Field(default=Path("data/local"))
-    prompt_path: Path = Field(default=Path("extraction_prompt.md"))
+    prompt_path: Path = Field(default=Path("docs/extraction_prompt.md"))
     pubmed_email: str | None = None
     pubmed_tool: str = "autokg"
     ncbi_api_key: str | None = Field(default=None, repr=False, exclude=True)
@@ -102,7 +102,7 @@ class Settings(BaseModel):
     def from_env(cls, **overrides: Any) -> "Settings":
         values: dict[str, Any] = {
             "data_dir": Path(os.getenv("AUTOKG_DATA_DIR", "data/local")),
-            "prompt_path": Path(os.getenv("AUTOKG_PROMPT_PATH", "extraction_prompt.md")),
+            "prompt_path": Path(os.getenv("AUTOKG_PROMPT_PATH", "docs/extraction_prompt.md")),
             "pubmed_email": _blank_to_none(os.getenv("AUTOKG_PUBMED_EMAIL")),
             "pubmed_tool": os.getenv("AUTOKG_PUBMED_TOOL", "autokg"),
             "ncbi_api_key": _blank_to_none(os.getenv("AUTOKG_NCBI_API_KEY")),
