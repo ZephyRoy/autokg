@@ -102,6 +102,26 @@ def test_dry_run_fetches_and_chunks_without_llm(monkeypatch, tmp_path):
     assert not (tmp_path / "autokg.duckdb").exists()
 
 
+def test_dry_run_reports_missing_pubmed_email_without_traceback(monkeypatch, tmp_path):
+    monkeypatch.delenv("AUTOKG_PUBMED_EMAIL", raising=False)
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "dry-run",
+            "--max-results",
+            "1",
+            "--data-dir",
+            str(tmp_path),
+        ],
+    )
+
+    assert result.exit_code != 0
+    assert "AUTOKG_PUBMED_EMAIL" in result.output
+    assert "Traceback" not in result.output
+
+
 def test_run_real_writes_stage_2_artifacts(monkeypatch, tmp_path):
     monkeypatch.setenv("AUTOKG_LLM_PROVIDER", "static")
     monkeypatch.setenv("AUTOKG_LLM_MODEL", "fake")
@@ -135,3 +155,25 @@ def test_run_real_writes_stage_2_artifacts(monkeypatch, tmp_path):
     assert (tmp_path / "audit.json").exists()
     assert (tmp_path / "kg_exports" / "kg_nodes.csv").exists()
     assert "secret" not in (tmp_path / "run_manifest.json").read_text(encoding="utf-8")
+
+
+def test_run_real_reports_static_provider_validation_without_traceback(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTOKG_LLM_PROVIDER", "static")
+    monkeypatch.setenv("AUTOKG_LLM_MODEL", "fake")
+    monkeypatch.setenv("AUTOKG_PUBMED_EMAIL", "researcher@example.org")
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "run-real",
+            "--max-results",
+            "1",
+            "--data-dir",
+            str(tmp_path),
+        ],
+    )
+
+    assert result.exit_code != 0
+    assert "static provider" in result.output.lower()
+    assert "Traceback" not in result.output

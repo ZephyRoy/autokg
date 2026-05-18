@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import click
 import typer
 from rich.console import Console
 
@@ -22,6 +23,14 @@ DEFAULT_STAGE_2_QUESTION = (
     "What gut microbes, microbial metabolites, or microbiome-derived mechanisms are associated "
     "with obesity, diabetes, or insulin resistance?"
 )
+
+
+def _run_cli_validation(*validators) -> None:
+    try:
+        for validator in validators:
+            validator()
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
 
 
 def _pubmed_client(settings: Settings) -> PubMedClient:
@@ -57,7 +66,7 @@ def dry_run(
     data_dir: Path = typer.Option(Path("data/runs/dry-run"), "--data-dir", help="Dry-run scratch directory."),
 ) -> None:
     settings = Settings.from_env(data_dir=data_dir, max_pubmed_results=max_results)
-    settings.validate_pubmed_ready()
+    _run_cli_validation(settings.validate_pubmed_ready)
     pmids, papers = _fetch_papers(settings, query, max_results)
     chunks = [chunk for paper in papers for chunk in build_evidence_chunks(paper)]
     console.print(f"pmids: {len(pmids)}", highlight=False)
@@ -91,8 +100,10 @@ def run_real(
     if save_raw_llm:
         overrides["save_raw_llm"] = True
     settings = Settings.from_env(**overrides)
-    settings.validate_pubmed_ready()
-    settings.validate_provider_ready(allow_static=allow_static_provider_for_tests)
+    _run_cli_validation(
+        settings.validate_pubmed_ready,
+        lambda: settings.validate_provider_ready(allow_static=allow_static_provider_for_tests),
+    )
     settings.data_dir.mkdir(parents=True, exist_ok=True)
 
     pmids, papers = _fetch_papers(settings, query, max_results)
