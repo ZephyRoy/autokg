@@ -5,6 +5,7 @@ from pathlib import Path
 
 import click
 import typer
+from pydantic import ValidationError
 from rich.console import Console
 
 from autokg import __version__
@@ -33,6 +34,23 @@ def _run_cli_validation(*validators) -> None:
         raise click.ClickException(str(exc)) from exc
 
 
+def _format_settings_error(exc: ValidationError) -> str:
+    messages: list[str] = []
+    for error in exc.errors():
+        location = ".".join(str(part) for part in error.get("loc", ())) or "settings"
+        messages.append(f"{location}: {error['msg']}")
+    return "; ".join(messages)
+
+
+def _load_settings(**overrides) -> Settings:
+    try:
+        return Settings.from_env(**overrides)
+    except ValidationError as exc:
+        raise click.ClickException(_format_settings_error(exc)) from exc
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
 def _pubmed_client(settings: Settings) -> PubMedClient:
     return PubMedClient(
         email=settings.pubmed_email,
@@ -55,7 +73,7 @@ def version() -> None:
 
 @app.command("providers")
 def providers() -> None:
-    settings = Settings.from_env()
+    settings = _load_settings()
     console.print(json.dumps(settings.provider_readiness(), indent=2, sort_keys=True))
 
 
@@ -65,7 +83,7 @@ def dry_run(
     max_results: int = typer.Option(20, "--max-results", help="Maximum PubMed abstracts to fetch."),
     data_dir: Path = typer.Option(Path("data/runs/dry-run"), "--data-dir", help="Dry-run scratch directory."),
 ) -> None:
-    settings = Settings.from_env(data_dir=data_dir, max_pubmed_results=max_results)
+    settings = _load_settings(data_dir=data_dir, max_pubmed_results=max_results)
     _run_cli_validation(settings.validate_pubmed_ready)
     pmids, papers = _fetch_papers(settings, query, max_results)
     chunks = [chunk for paper in papers for chunk in build_evidence_chunks(paper)]
@@ -99,7 +117,7 @@ def run_real(
         overrides["max_concurrency"] = max_concurrency
     if save_raw_llm:
         overrides["save_raw_llm"] = True
-    settings = Settings.from_env(**overrides)
+    settings = _load_settings(**overrides)
     _run_cli_validation(
         settings.validate_pubmed_ready,
         lambda: settings.validate_provider_ready(allow_static=allow_static_provider_for_tests),

@@ -122,6 +122,26 @@ def test_dry_run_reports_missing_pubmed_email_without_traceback(monkeypatch, tmp
     assert "Traceback" not in result.output
 
 
+def test_dry_run_reports_invalid_max_results_without_traceback(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTOKG_PUBMED_EMAIL", "researcher@example.org")
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "dry-run",
+            "--max-results",
+            "0",
+            "--data-dir",
+            str(tmp_path),
+        ],
+    )
+
+    assert result.exit_code != 0
+    assert "Traceback" not in result.output
+    assert "max_pubmed_results" in result.output or "max-results" in result.output
+
+
 def test_run_real_writes_stage_2_artifacts(monkeypatch, tmp_path):
     monkeypatch.setenv("AUTOKG_LLM_PROVIDER", "static")
     monkeypatch.setenv("AUTOKG_LLM_MODEL", "fake")
@@ -177,3 +197,45 @@ def test_run_real_reports_static_provider_validation_without_traceback(monkeypat
     assert result.exit_code != 0
     assert "static provider" in result.output.lower()
     assert "Traceback" not in result.output
+
+
+def test_run_real_reports_invalid_max_results_without_traceback(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTOKG_PUBMED_EMAIL", "researcher@example.org")
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "run-real",
+            "--max-results",
+            "0",
+            "--data-dir",
+            str(tmp_path),
+        ],
+    )
+
+    assert result.exit_code != 0
+    assert "Traceback" not in result.output
+    assert "max_pubmed_results" in result.output or "max-results" in result.output
+
+
+def test_run_real_reports_invalid_max_concurrency_without_traceback(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTOKG_PUBMED_EMAIL", "researcher@example.org")
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "run-real",
+            "--max-results",
+            "1",
+            "--max-concurrency",
+            "0",
+            "--data-dir",
+            str(tmp_path),
+        ],
+    )
+
+    assert result.exit_code != 0
+    assert "Traceback" not in result.output
+    assert "max_concurrency" in result.output or "max-concurrency" in result.output
