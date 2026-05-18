@@ -34,6 +34,11 @@ def _run_cli_validation(*validators) -> None:
         raise click.ClickException(str(exc)) from exc
 
 
+def _validate_max_chunks(max_chunks: int | None) -> None:
+    if max_chunks is not None and max_chunks < 0:
+        raise ValueError("max_chunks must be non-negative")
+
+
 def _format_settings_error(exc: ValidationError) -> str:
     messages: list[str] = []
     for error in exc.errors():
@@ -119,6 +124,7 @@ def run_real(
         overrides["save_raw_llm"] = True
     settings = _load_settings(**overrides)
     _run_cli_validation(
+        lambda: _validate_max_chunks(max_chunks),
         settings.validate_pubmed_ready,
         lambda: settings.validate_provider_ready(allow_static=allow_static_provider_for_tests),
     )

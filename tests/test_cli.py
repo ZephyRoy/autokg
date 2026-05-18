@@ -219,6 +219,34 @@ def test_run_real_reports_invalid_max_results_without_traceback(monkeypatch, tmp
     assert "max_pubmed_results" in result.output or "max-results" in result.output
 
 
+def test_run_real_reports_invalid_max_chunks_without_traceback_or_artifacts(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTOKG_LLM_PROVIDER", "static")
+    monkeypatch.setenv("AUTOKG_LLM_MODEL", "fake")
+    monkeypatch.setenv("AUTOKG_PUBMED_EMAIL", "researcher@example.org")
+    monkeypatch.setattr("autokg.cli.PubMedClient", FakePubMedClient)
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "run-real",
+            "--max-results",
+            "1",
+            "--max-chunks",
+            "-1",
+            "--data-dir",
+            str(tmp_path),
+            "--allow-static-provider-for-tests",
+        ],
+    )
+
+    assert result.exit_code != 0
+    assert "Traceback" not in result.output
+    assert "max_chunks" in result.output or "max-chunks" in result.output
+    assert not (tmp_path / "run_manifest.json").exists()
+    assert not (tmp_path / "pubmed" / "search.json").exists()
+
+
 def test_run_real_reports_invalid_max_concurrency_without_traceback(monkeypatch, tmp_path):
     monkeypatch.setenv("AUTOKG_PUBMED_EMAIL", "researcher@example.org")
     runner = CliRunner()
