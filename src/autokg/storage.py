@@ -156,6 +156,8 @@ class DuckDBRepository:
             )
             for p in papers
         ]
+        if not rows:
+            return
         with self.connect() as con:
             con.executemany(
                 """
@@ -178,6 +180,8 @@ class DuckDBRepository:
             )
             for c in chunks
         ]
+        if not rows:
+            return
         with self.connect() as con:
             con.executemany("INSERT OR REPLACE INTO evidence_chunks VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
 
@@ -201,6 +205,8 @@ class DuckDBRepository:
             )
             for e in extractions
         ]
+        if not rows:
+            return
         with self.connect() as con:
             con.executemany(
                 """
@@ -240,6 +246,8 @@ class DuckDBRepository:
             )
             for n in nodes
         ]
+        if not rows:
+            return
         with self.connect() as con:
             con.executemany("INSERT OR REPLACE INTO kg_nodes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
 
@@ -263,6 +271,8 @@ class DuckDBRepository:
             )
             for e in edges
         ]
+        if not rows:
+            return
         with self.connect() as con:
             con.executemany("INSERT OR REPLACE INTO kg_edges VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
 
@@ -271,6 +281,8 @@ class DuckDBRepository:
             (p.edge_id, p.evidence_id, p.source_text, p.extraction_span_or_sentence, p.review_notes)
             for p in provenance
         ]
+        if not rows:
+            return
         with self.connect() as con:
             con.executemany("INSERT OR REPLACE INTO edge_provenance VALUES (?, ?, ?, ?, ?)", rows)
 

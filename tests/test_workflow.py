@@ -158,3 +158,21 @@ def test_workflow_records_failed_chunk_and_continues(tmp_path):
     assert result.audit_report["raw_extractions"] == 2
     assert result.audit_report["parse_status_counts"]["llm_failed"] == 1
     assert result.audit_report["kg_edges"] == 1
+
+
+def test_workflow_handles_empty_papers(tmp_path):
+    workflow = GraphRAGWorkflow(
+        tmp_path,
+        Path("extraction_prompt.md"),
+        llm=StaticLLMClient("[]", model="fake"),
+    )
+
+    result = workflow.run(
+        WorkflowInputs(query="q", question="Question?", papers=[])
+    )
+
+    assert result.answer is not None
+    assert result.audit_report["papers"] == 0
+    assert result.audit_report["evidence_chunks"] == 0
+    assert result.audit_report["raw_extractions"] == 0
+    assert result.audit_report["kg_edges"] == 0

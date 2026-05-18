@@ -109,3 +109,24 @@ def test_repository_exports_kg_csv_files(tmp_path):
     assert sorted(path.name for path in paths) == ["edge_provenance.csv", "kg_edges.csv", "kg_nodes.csv"]
     assert all(path.exists() for path in paths)
     assert "node_id" in (output_dir / "kg_nodes.csv").read_text(encoding="utf-8")
+
+
+def test_repository_batch_upserts_are_empty_safe(tmp_path):
+    repo = DuckDBRepository(tmp_path / "empty_safe.duckdb")
+    repo.initialize()
+
+    # All six batch methods must return without raising when given an empty list
+    repo.upsert_papers([])
+    repo.upsert_evidence_chunks([])
+    repo.insert_raw_extractions([])
+    repo.upsert_nodes([])
+    repo.upsert_edges([])
+    repo.upsert_edge_provenance([])
+
+    assert repo.count("papers") == 0
+    assert repo.count("evidence_chunks") == 0
+    assert repo.count("raw_extractions") == 0
+    assert repo.count("kg_nodes") == 0
+    assert repo.count("kg_edges") == 0
+    assert repo.count("edge_provenance") == 0
+
