@@ -9,11 +9,14 @@ description = "Local-first agentic GraphRAG for gut microbiome literature."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+  "anthropic>=0.39.0",
   "biopython>=1.83",
   "chromadb>=0.5.0",
   "duckdb>=1.0.0",
   "langgraph>=0.2.60",
   "numpy>=1.26.0",
+  "ollama>=0.3.0",
+  "openai>=1.50.0",
   "orjson>=3.10.0",
   "pydantic>=2.7.0",
   "rich>=13.7.0",
