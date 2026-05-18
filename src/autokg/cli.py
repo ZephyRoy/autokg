@@ -60,10 +60,10 @@ def dry_run(
     settings.validate_pubmed_ready()
     pmids, papers = _fetch_papers(settings, query, max_results)
     chunks = [chunk for paper in papers for chunk in build_evidence_chunks(paper)]
-    console.print(f"pmids: {len(pmids)}")
-    console.print(f"papers: {len(papers)}")
-    console.print(f"evidence_chunks: {len(chunks)}")
-    console.print("llm_calls: 0")
+    console.print(f"pmids: {len(pmids)}", highlight=False)
+    console.print(f"papers: {len(papers)}", highlight=False)
+    console.print(f"evidence_chunks: {len(chunks)}", highlight=False)
+    console.print("llm_calls: 0", highlight=False)
 
 
 @app.command("run-real")
